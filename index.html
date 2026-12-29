@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hostel Management System</title>
+<meta name="claude:search" content="A hostel management website for tracking rooms, beds, students, monthly fees and complaints. A board of room tiles shows which beds are free. Also known as a dormitory or boarding house manager.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#13302b;--mute:#56706a;--line:#cbdad5;--main:#0f5c4d;--on:#fff;--brass:#b98218;--bad:#a8322d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1b19;--card:#172824;--ink:#e3efeb;--mute:#93ada6;--line:#2b443e;--main:#5cc4ab;--on:#08201b;--brass:#e2ae45;--bad:#f08a83}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1b19;--card:#172824;--ink:#e3efeb;--mute:#93ada6;--line:#2b443e;--main:#5cc4ab;--on:#08201b;--brass:#e2ae45;--bad:#f08a83}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:20px 16px 48px}
+h1{font-size:2rem;font-weight:800;line-height:1.1;margin:0 0 4px}
+h2{font-size:1.2rem;margin:24px 0 8px}
+p{margin:0;color:var(--mute)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0;border-bottom:2px solid var(--line);padding-bottom:10px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{cursor:pointer}
+button[aria-current=true],form button{background:var(--main);color:var(--on);border-color:var(--main)}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+form{display:flex;flex-wrap:wrap;gap:8px}
+form>*{flex:1 1 140px;min-width:0}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.room{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--main);border-radius:4px 4px 12px 12px;padding:10px}
+.room.full{border-top-color:var(--brass)}
+.room b{font-size:1.6rem;font-weight:800}
+.beds{display:flex;gap:4px;flex-wrap:wrap}
+.bed{width:16px;height:24px;border:2px solid var(--main);border-radius:3px}
+.bed.on{background:var(--main)}
+.scroll{overflow-x:auto;background:var(--card);border-radius:8px}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.due{color:var(--bad)}
+#msg{min-height:1.5em;color:var(--bad);margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Hostel Management System</h1>
+<p id="sum"></p>
+<nav id="nav"></nav>
+<div id="msg" role="status"></div>
+<div id="view"></div>
+</main>
+<script>
+const KEY='hostel-v1',month=new Date().toISOString().slice(0,7);
+let db={rooms:[{no:'101',beds:3},{no:'102',beds:2},{no:'103',beds:4},{no:'201',beds:2}],
+students:[{id:1,name:'Sample Student A',phone:'01700000001',room:'101',fee:3500,paid:[month]},{id:2,name:'Sample Student B',phone:'01700000002',room:'102',fee:4000,paid:[]},{id:3,name:'Sample Student C',phone:'01700000003',room:'102',fee:4000,paid:[]}],
+issues:[{id:1,room:'101',text:'Ceiling fan not working',done:false}]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.rooms)db=s}catch(e){}
+let tab='Rooms',armed=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const used=no=>db.students.filter(s=>s.room===no).length;
+const opts=free=>db.rooms.filter(r=>!free||used(r.no)<r.beds).map(r=>`<option value="${esc(r.no)}">Room ${esc(r.no)}</option>`).join('');
+const table=(head,rows,empty)=>rows?`<div class="scroll"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows}</table></div>`:`<p>${empty}</p>`;
+const del=(type,id)=>`<button data-act="del" data-type="${type}" data-id="${esc(id)}">${armed===type+id?'Confirm remove':'Remove'}</button>`;
+
+const views={
+Rooms:()=>`<div class="board">${db.rooms.map(r=>{const n=used(r.no);return `<div class="room ${n>=r.beds?'full':''}"><b>${esc(r.no)}</b><div class="beds">${Array.from({length:r.beds},(_,i)=>`<span class="bed ${i<n?'on':''}"></span>`).join('')}</div><p>${n>=r.beds?'Full':r.beds-n+' free'}</p>${n?'':del('rooms',r.no)}</div>`}).join('')}</div>
+<h2>Add a room</h2><form data-form="room"><input name="no" placeholder="Room number" required><input name="beds" type="number" min="1" max="12" placeholder="Number of beds" required><button>Add room</button></form>`,
+Students:()=>`<h2>Admit a student</h2><form data-form="student"><input name="name" placeholder="Full name" required><input name="phone" type="tel" placeholder="Phone" required><select name="room" required>${opts(true)}</select><input name="fee" type="number" min="0" placeholder="Monthly fee (৳)" required><button>Admit student</button></form>
+<h2>Residents</h2><input id="q" placeholder="Search by name or room" aria-label="Search students">
+${table(['Name','Phone','Room',''],db.students.map(s=>`<tr data-s="${esc((s.name+' '+s.room).toLowerCase())}"><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.room)}</td><td>${del('students',s.id)}</td></tr>`).join(''),'No students yet. Admit one above.')}`,
+Fees:()=>`<h2>Fees for ${month}</h2>${table(['Name','Room','Fee','Status'],db.students.map(s=>{const p=s.paid.includes(month);return `<tr><td>${esc(s.name)}</td><td>${esc(s.room)}</td><td>৳${s.fee}</td><td><span class="${p?'':'due'}">${p?'Paid':'Due'}</span> <button data-act="pay" data-id="${s.id}">${p?'Undo':'Mark paid'}</button></td></tr>`}).join(''),'Admit a student to track fees.')}`,
+Complaints:()=>`<h2>New complaint</h2><form data-form="issue"><select name="room" required>${opts()}</select><input name="text" placeholder="What is wrong?" required><button>Add complaint</button></form><h2>All complaints</h2>${table(['Room','Problem','Status'],db.issues.map(i=>`<tr><td>${esc(i.room)}</td><td>${esc(i.text)}</td><td><button data-act="fix" data-id="${i.id}">${i.done?'Resolved':'Mark resolved'}</button></td></tr>`).join(''),'No complaints.')}`};
+
+function render(){
+const beds=db.rooms.reduce((a,r)=>a+r.beds,0),due=db.students.filter(s=>!s.paid.includes(month)).reduce((a,s)=>a+s.fee,0);
+$('sum').textContent=`${db.students.length} residents, ${beds-db.students.length} free beds, ৳${due} due this month, ${db.issues.filter(i=>!i.done).length} open complaints`;
+$('nav').innerHTML=Object.keys(views).map(k=>`<button data-tab="${k}" aria-current="${k===tab}">${k}</button>`).join('');
+$('view').innerHTML=views[tab]();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){$('msg').textContent='Could not save in this browser.'}}
+document.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return;const {tab:t,act,type,id}=b.dataset;
+if(t){tab=t;armed=null;$('msg').textContent='';render();return}
+if(!act)return;
+if(act==='del'){if(armed!==type+id){armed=type+id;render();return}db[type]=db[type].filter(x=>String(type==='rooms'?x.no:x.id)!==id);armed=null}
+if(act==='pay'){const s=db.students.find(s=>s.id==id);s.paid=s.paid.includes(month)?s.paid.filter(m=>m!==month):[...s.paid,month]}
+if(act==='fix'){const i=db.issues.find(i=>i.id==id);i.done=!i.done}
+save();render();
+});
+document.addEventListener('submit',e=>{
+e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));$('msg').textContent='';
+if(f.dataset.form==='room'){const no=d.no.trim();if(!no||db.rooms.some(r=>r.no===no)){$('msg').textContent='Enter a room number that is not already listed.';return}db.rooms.push({no,beds:+d.beds})}
+if(f.dataset.form==='student')db.students.push({id:Date.now(),name:d.name,phone:d.phone,room:d.room,fee:+d.fee,paid:[]});
+if(f.dataset.form==='issue')db.issues.unshift({id:Date.now(),room:d.room,text:d.text,done:false});
+save();render();
+});
+document.addEventListener('input',e=>{if(e.target.id==='q')document.querySelectorAll('[data-s]').forEach(r=>r.hidden=!r.dataset.s.includes(e.target.value.toLowerCase()))});
+render();
+</script>
+</body>
+</html>
